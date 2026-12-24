@@ -1,26 +1,34 @@
-const mysql = require('mysql2/promise');
+const { Pool } = require('pg');
 require('dotenv').config();
 
-const pool = mysql.createPool({
-  host:     process.env.DB_HOST     || 'localhost',
-  port:     process.env.DB_PORT     || 3306,
-  user:     process.env.DB_USER     || 'root',
-  password: process.env.DB_PASSWORD || '',
-  database: process.env.DB_NAME     || 'milad_farforja',
-  charset:  'utf8mb4',
-  waitForConnections: true,
-  connectionLimit:    10,
-  queueLimit:         0,
+const pool = new Pool({
+    host: process.env.DB_HOST,
+    port: Number(process.env.DB_PORT || 5432),
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME || 'postgres',
+
+    ssl: {
+        rejectUnauthorized: false
+    },
+
+    max: 5,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
 });
 
-// تست اتصال
-pool.getConnection()
-  .then(conn => {
-    console.log('✅ اتصال به دیتابیس برقرار شد');
-    conn.release();
-  })
-  .catch(err => {
-    console.error('❌ خطا در اتصال به دیتابیس:', err.message);
-  });
+pool.on('error', (err) => {
+    console.error('Unexpected PostgreSQL error:', err.message);
+});
+
+// Test database connection
+pool.query('SELECT NOW() AS current_time')
+    .then((result) => {
+        console.log('✅ Supabase PostgreSQL connected!');
+        console.log('Database time:', result.rows[0].current_time);
+    })
+    .catch((err) => {
+        console.error('❌ PostgreSQL connection failed:', err.message);
+    });
 
 module.exports = pool;
