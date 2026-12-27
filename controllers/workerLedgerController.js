@@ -35,7 +35,7 @@ const getWorker = async (id) => {
   return rows[0] || null;
 };
 
-const ymd = col => `DATE_FORMAT(${col}, '%Y-%m-%d')`;
+const ymd = col => `TO_CHAR(${col}, 'YYYY-MM-DD')`;
 
 // ── خواندن اطلاعات یک روز (برای ویرایش) ──
 const getDay = async (req, res) => {

@@ -23,7 +23,7 @@ const create = async (req, res) => {
     const { worker_code, full_name, phone, address, start_date, status, work_type, hourly_rate, daily_rate, day_hours } = req.body;
     const [result] = await db.query(
       'INSERT INTO workers (worker_code, full_name, phone, address, start_date, status, work_type, hourly_rate, daily_rate, day_hours) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      [worker_code, full_name, phone, address, start_date, status || 'active', work_type, hourly_rate || 0, daily_rate || 0, day_hours || 8]
+      [worker_code, full_name, phone, address, start_date, status || 'active', work_type || 'daily', hourly_rate || 0, daily_rate || 0, day_hours || 8]
     );
     res.status(201).json({ id: result.insertId, message: 'کارگر اضافه شد.' });
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
@@ -46,8 +46,11 @@ const logAttendance = async (req, res) => {
   try {
     const { worker_id, date, status, hours_worked, note } = req.body;
     await db.query(
-      'INSERT INTO worker_attendance (worker_id, date, status, hours_worked, note) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE status=?, hours_worked=?, note=?',
-      [worker_id, date, status, hours_worked || 0, note, status, hours_worked || 0, note]
+      `INSERT INTO worker_attendance (worker_id, date, status, hours_worked, note)
+       VALUES (?,?,?,?,?)
+       ON CONFLICT (worker_id, date) DO UPDATE
+       SET status = EXCLUDED.status, hours_worked = EXCLUDED.hours_worked, note = EXCLUDED.note`,
+      [worker_id, date, status, hours_worked || 0, note]
     );
     res.json({ message: 'حضور و غیاب ثبت شد.' });
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
@@ -104,7 +107,7 @@ const getReport = async (req, res) => {
     if (!worker.length) return res.status(404).json({ message: 'کارگر یافت نشد.' });
 
     const [attendanceSummary] = await db.query(
-      'SELECT COUNT(*) as total_days, SUM(CASE WHEN status="present" THEN 1 ELSE 0 END) as present_days, SUM(CASE WHEN status="absent" THEN 1 ELSE 0 END) as absent_days, SUM(hours_worked) as total_hours FROM worker_attendance WHERE worker_id=? AND date BETWEEN ? AND ?',
+      "SELECT COUNT(*) as total_days, SUM(CASE WHEN status='present' THEN 1 ELSE 0 END) as present_days, SUM(CASE WHEN status='absent' THEN 1 ELSE 0 END) as absent_days, SUM(hours_worked) as total_hours FROM worker_attendance WHERE worker_id=? AND date BETWEEN ? AND ?",
       [id, from, to]
     );
     const [attendanceList] = await db.query(

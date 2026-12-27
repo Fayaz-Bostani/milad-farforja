@@ -4,25 +4,21 @@
 
 ### ۱. نصب پکیج‌ها
 ```bash
-cd backend
 npm install
 ```
 
-### ۲. تنظیم .env
+### ۲. اتصال به Supabase PostgreSQL
 ```bash
 cp .env.example .env
 ```
-فایل `.env` را باز کن و اطلاعات دیتابیس‌ات را وارد کن:
-```
-DB_HOST=localhost
-DB_USER=root
-DB_PASSWORD=رمز_دیتابیس_خودت
-DB_NAME=milad_farforja
-JWT_SECRET=یه_رشته_تصادفی_طولانی
-```
+در داشبورد Supabase، از بخش **Connect → Session pooler** آدرس اتصال را بردار و مقدار `DATABASE_URL` در `.env` را با آن عوض کن. همچنین یک `JWT_SECRET` طولانی و تصادفی بگذار. فایل `.env` نباید به مخزن Git اضافه شود.
 
-### ۳. ساخت دیتابیس
-در MySQL Workbench یا phpMyAdmin، فایل `database/schema.sql` را اجرا کن.
+### ۳. ساخت جداول
+از ریشهٔ پروژه اجرا کن:
+```
+node run-migrations.js
+```
+این دستور `database/schema.sql` و migrationهای PostgreSQL را روی Supabase اجرا می‌کند. برای دیتابیس MySQL قبلی، این کار جداول را می‌سازد اما داده‌های قبلی را منتقل نمی‌کند؛ داده‌ها باید جداگانه به PostgreSQL وارد شوند.
 
 ### ۴. اجرای سرور
 ```bash
@@ -33,7 +29,7 @@ npm run dev
 npm start
 ```
 
-سرور روی `http://localhost:5000` اجرا می‌شود.
+سرور بعد از وصل شدن موفق به PostgreSQL روی `http://localhost:5000` اجرا می‌شود.
 
 ---
 

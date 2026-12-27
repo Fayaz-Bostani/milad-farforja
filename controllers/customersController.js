@@ -73,7 +73,7 @@ const update = async (req, res) => {
       [customer_code, name, phone, address, req.params.id]);
     res.json({ message: 'مشتری بروزرسانی شد.' });
   } catch (err) {
-    if (err.code === 'ER_DUP_ENTRY') {
+    if (err.code === '23505') {
       return res.status(400).json({ message: 'این کد مشتری قبلاً برای یک مشتری دیگر ثبت شده. یه کد دیگه انتخاب کن.' });
     }
     console.error(err); res.status(500).json({ message: 'خطای سرور.' });

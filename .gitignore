@@ -1,3 +1,5 @@
-node_modules
+node_modules/
 .env
-reset.js
+.env.*
+!.env.example
+npm-debug.log*

@@ -71,7 +71,7 @@ const createMyOrder = async (req, res) => {
     const orderNumber = await nextNumber('orders', conn); // همان شماره‌گذاری خودکار سفارش‌های دستی
     const [result] = await conn.query(
       `INSERT INTO orders (order_number, customer_id, order_date, status, source, note)
-       VALUES (?, ?, CURDATE(), 'registered', 'customer', ?)`,
+       VALUES (?, ?, CURRENT_DATE, 'registered', 'customer', ?)`,
       [orderNumber, customer.id, note || null]
     );
     const orderId = result.insertId;

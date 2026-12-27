@@ -77,7 +77,7 @@ const create = async (req, res) => {
   } catch (err) {
     console.error(err);
     await conn.rollback();
-    if (err.code === 'ER_DUP_ENTRY') return res.status(400).json({ message: 'این شمارهٔ سفارش قبلاً استفاده شده است.' });
+    if (err.code === '23505') return res.status(400).json({ message: 'این شمارهٔ سفارش قبلاً استفاده شده است.' });
     res.status(500).json({ message: 'خطای سرور.' });
   } finally {
     conn.release();

@@ -1,3 +1,6 @@
--- اجرا کن روی دیتابیس milad_farforja (Aiven و لوکال اگر جداست)
--- اگر خطای Duplicate column دید، یعنی قبلاً اضافه شده و مشکلی نیست
-ALTER TABLE workers ADD COLUMN user_id INT NULL;
+-- Allow a staff login to be linked to its worker record.
+ALTER TABLE workers
+  ADD COLUMN IF NOT EXISTS user_id BIGINT NULL REFERENCES users(id) ON DELETE SET NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_workers_user_id_unique
+  ON workers (user_id) WHERE user_id IS NOT NULL;

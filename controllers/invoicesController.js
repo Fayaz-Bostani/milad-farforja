@@ -69,9 +69,7 @@ const create = async (req, res) => {
     );
     const settingsMap = Object.fromEntries(settings.map(s => [s.setting_key, s.setting_value]));
 
-    // نکته مهم: mysql2 اگه هر پارامتری undefined باشه، کوئری رو throw می‌کنه
-    // (نه خود دیتابیس بلکه خود درایور) و همینجا "خطای سرور" رخ می‌داد چون
-    // فرانت‌اند این سه فیلد رو اصلاً نمی‌فرستاد. پس همیشه با || null/مقدار پیش‌فرض جایگزین می‌کنیم.
+    // Normalize optional fields before passing them to PostgreSQL.
     const finalFactoryName    = factory_name    || settingsMap.factory_name    || 'کارخانه میلاد فرفورژه';
     const finalFactoryAddress = factory_address || settingsMap.factory_address || null;
     const finalFactoryPhone   = factory_phone   || settingsMap.factory_phone   || null;
@@ -113,7 +111,7 @@ const create = async (req, res) => {
   } catch (err) {
     await conn.rollback();
     console.error(err);
-    if (err.code === 'ER_DUP_ENTRY') return res.status(400).json({ message: 'این شمارهٔ بل قبلاً استفاده شده است.' });
+    if (err.code === '23505') return res.status(400).json({ message: 'این شمارهٔ بل قبلاً استفاده شده است.' });
     res.status(500).json({ message: 'خطای سرور.' });
   } finally {
     conn.release();
@@ -175,7 +173,7 @@ const update = async (req, res) => {
   } catch (err) {
     await conn.rollback();
     console.error(err);
-    if (err.code === 'ER_DUP_ENTRY') return res.status(400).json({ message: 'این شمارهٔ بل قبلاً استفاده شده است.' });
+    if (err.code === '23505') return res.status(400).json({ message: 'این شمارهٔ بل قبلاً استفاده شده است.' });
     res.status(500).json({ message: 'خطای سرور.' });
   } finally { conn.release(); }
 };

@@ -37,13 +37,13 @@ const uploadLogo = async (req, res) => {
 
     await db.query(
       `INSERT INTO settings (setting_key, setting_value) VALUES ('logo_path', ?)
-       ON DUPLICATE KEY UPDATE setting_value = ?`,
-      [logoPath, logoPath]
+       ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value`,
+      [logoPath]
     );
     await db.query(
       `INSERT INTO settings (setting_key, setting_value) VALUES ('logo_updated_at', ?)
-       ON DUPLICATE KEY UPDATE setting_value = ?`,
-      [now, now]
+       ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value`,
+      [now]
     );
 
     res.json({ logo_path: logoPath, logo_updated_at: now });

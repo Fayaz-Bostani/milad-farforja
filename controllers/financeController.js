@@ -135,14 +135,16 @@ const getDashboard = async (req, res) => {
       [from, to]
     );
 
-    const totalIncome  = income.total;
-    const totalExpense = factExp.total + homeExp.total;
+    const totalIncome  = Number(income.total || 0);
+    const totalFactoryExpenses = Number(factExp.total || 0);
+    const totalHomeExpenses = Number(homeExp.total || 0);
+    const totalExpense = totalFactoryExpenses + totalHomeExpenses;
 
     res.json({
       month, year,
       total_income:           totalIncome,
-      total_factory_expenses: factExp.total,
-      total_home_expenses:    homeExp.total,
+      total_factory_expenses: totalFactoryExpenses,
+      total_home_expenses:    totalHomeExpenses,
       total_expenses:         totalExpense,
       net_profit:             totalIncome - totalExpense,
       income_by_type:         incomeByType,

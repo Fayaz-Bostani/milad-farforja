@@ -79,7 +79,8 @@ const updateProductInventory = async (req, res) => {
     // upsert: اگه ردیفی برای این محصول نبود بسازش، بود آپدیتش کن
     await db.query(
       `INSERT INTO product_inventory (product_id, quantity, total_weight) VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE quantity = VALUES(quantity), total_weight = VALUES(total_weight)`,
+       ON CONFLICT (product_id) DO UPDATE
+       SET quantity = EXCLUDED.quantity, total_weight = EXCLUDED.total_weight`,
       [product_id, quantity || 0, total_weight || 0]
     );
     res.json({ message: 'موجودی محصول بروزرسانی شد.' });
