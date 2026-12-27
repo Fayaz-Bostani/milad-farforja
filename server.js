@@ -42,9 +42,17 @@ const bcrypt = require('bcryptjs');
 async function start() {
   try {
     await db.query('SELECT 1');
-    const [schemaRows] = await db.query("SELECT to_regclass('public.users') AS users_table");
-    if (!schemaRows[0]?.users_table) {
-      throw new Error('Database schema is missing. Run `npm run migrate` first.');
+    const [schemaRows] = await db.query(`
+      SELECT to_regclass('public.users') AS users_table,
+             EXISTS (
+               SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'public'
+                 AND table_name = 'invoices'
+                 AND column_name = 'customer_name_text'
+             ) AS invoice_schema_ready
+    `);
+    if (!schemaRows[0]?.users_table || !schemaRows[0]?.invoice_schema_ready) {
+      throw new Error('Database schema is incomplete. Run `npm run migrate` first.');
     }
     console.log('✅ Supabase PostgreSQL connected.');
 

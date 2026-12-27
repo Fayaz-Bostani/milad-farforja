@@ -1,4 +1,4 @@
-// Run with: node run-migrations.js
+// Run with: npm run migrate
 // Reads DATABASE_URL from .env and applies the PostgreSQL schema/migrations.
 require('dotenv').config();
 const fs = require('fs');
@@ -7,6 +7,7 @@ const db = require('./db');
 
 const FILES = [
   'database/schema.sql',
+  'migration_invoice_columns.sql',
   'migration_boolean_columns.sql',
   'migration_worker_link.sql',
   'migration_worker_ledger.sql',

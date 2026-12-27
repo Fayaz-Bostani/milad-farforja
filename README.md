@@ -16,7 +16,7 @@ cp .env.example .env
 ### ۳. ساخت جداول
 از ریشهٔ پروژه اجرا کن:
 ```
-node run-migrations.js
+npm run migrate
 ```
 این دستور `database/schema.sql` و migrationهای PostgreSQL را روی Supabase اجرا می‌کند. برای دیتابیس MySQL قبلی، این کار جداول را می‌سازد اما داده‌های قبلی را منتقل نمی‌کند؛ داده‌ها باید جداگانه به PostgreSQL وارد شوند.
 
