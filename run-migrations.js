@@ -7,6 +7,7 @@ const db = require('./db');
 
 const FILES = [
   'database/schema.sql',
+  'migration_boolean_columns.sql',
   'migration_worker_link.sql',
   'migration_worker_ledger.sql',
   'migration_notifications_qr.sql',

@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const db = require('../db');
+const toBoolean = require('../utils/boolean');
 
 // نقش‌های قابل تعیین: فقط مالک می‌تواند ادمین بسازد؛ نقش «مالک» از طریق API قابل تعیین نیست
 const ASSIGNABLE = ['admin', 'staff', 'customer'];
@@ -51,24 +52,25 @@ const approveUser = async (req, res) => {
   try {
     const { id } = req.params;
     const { is_approved } = req.body;
+    const approved = toBoolean(is_approved);
 
     const target = await getTarget(id);
     if (!target) return res.status(404).json({ message: 'کاربر یافت نشد.' });
     if (!canManage(req.user, target.role))
       return res.status(403).json({ message: 'شما اجازه‌ی تغییر این کاربر را ندارید.' });
 
-    await db.query('UPDATE users SET is_approved = ? WHERE id = ?', [is_approved ? 1 : 0, id]);
+    await db.query('UPDATE users SET is_approved = ? WHERE id = ?', [approved, id]);
 
     // مشتریِ تازه‌تأییدشده: اگر پرونده نداشت، خودکار ساخته و وصل می‌شود
     // (اگر این بخش خطا بدهد، خودِ تأیید خراب نمی‌شود)
     let createdFile = false;
-    if (is_approved && target.role === 'customer') {
+    if (approved && target.role === 'customer') {
       try { createdFile = await ensureCustomerFile(id); }
       catch (e) { console.error('auto customer file failed:', e.message); }
     }
 
     res.json({
-      message: is_approved
+      message: approved
         ? (createdFile ? 'کاربر تأیید شد و پرونده‌ی مشتری برایش ساخته شد.' : 'کاربر تأیید شد.')
         : 'تأیید کاربر لغو شد.'
     });
@@ -83,12 +85,13 @@ const updateUser = async (req, res) => {
   try {
     const { id } = req.params;
     const { role, is_active, custom_permissions } = req.body;
+    const active = is_active === undefined ? undefined : toBoolean(is_active);
 
     const target = await getTarget(id);
     if (!target) return res.status(404).json({ message: 'کاربر یافت نشد.' });
     if (!canManage(req.user, target.role))
       return res.status(403).json({ message: 'شما اجازه‌ی تغییر این کاربر را ندارید.' });
-    if (target.role === 'owner' && (role || is_active === false || is_active === 0))
+    if (target.role === 'owner' && (role || active === false))
       return res.status(400).json({ message: 'نقش و فعال‌بودن حساب مالک قابل تغییر نیست.' });
 
     if (role) {
@@ -102,7 +105,7 @@ const updateUser = async (req, res) => {
     const values = [];
 
     if (role) { fields.push('role = ?'); values.push(role); }
-    if (is_active !== undefined) { fields.push('is_active = ?'); values.push(is_active ? 1 : 0); }
+    if (active !== undefined) { fields.push('is_active = ?'); values.push(active); }
     if (custom_permissions !== undefined) {
       fields.push('custom_permissions = ?');
       values.push(JSON.stringify(custom_permissions));

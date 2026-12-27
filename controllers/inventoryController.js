@@ -66,7 +66,7 @@ const getProductInventory = async (req, res) => {
        FROM products p
        LEFT JOIN product_inventory pi ON pi.product_id = p.id
        LEFT JOIN product_categories c ON p.category_id = c.id
-       WHERE p.is_active = 1
+       WHERE p.is_active = TRUE
        ORDER BY p.name`
     );
     res.json(rows);

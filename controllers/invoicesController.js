@@ -1,6 +1,7 @@
 const db  = require('../db');
 const QRCode = require('qrcode');
 const { nextNumber } = require('../utils/numbering');
+const toBoolean = require('../utils/boolean');
 
 const getAll = async (req, res) => {
   try {
@@ -89,7 +90,8 @@ const create = async (req, res) => {
       [bill_number, customer_id || null, customer_id ? null : nameText, order_id || null, date,
        finalFactoryName, finalFactoryAddress, finalFactoryPhone,
        finalTotalQuantity, finalTotalWeight, total_amount, notes || null, qrImage,
-       show_total_weight === false ? 0 : 1, show_total_quantity === false ? 0 : 1]
+       show_total_weight == null ? true : toBoolean(show_total_weight),
+       show_total_quantity == null ? true : toBoolean(show_total_quantity)]
     );
 
     const invoiceId = result.insertId;
@@ -152,7 +154,8 @@ const update = async (req, res) => {
        WHERE id=?`,
       [bill_number, customer_id || null, customer_id ? null : nameText, order_id || null, date, notes || null,
        finalTotalQuantity, finalTotalWeight, total_amount,
-       show_total_weight === false ? 0 : 1, show_total_quantity === false ? 0 : 1, invoiceId]
+       show_total_weight == null ? true : toBoolean(show_total_weight),
+       show_total_quantity == null ? true : toBoolean(show_total_quantity), invoiceId]
     );
     if (!result.affectedRows) { await conn.rollback(); return res.status(404).json({ message: 'فاکتور یافت نشد.' }); }
 

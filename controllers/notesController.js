@@ -58,7 +58,7 @@ const validRecipients = async (ids, selfId) => {
   if (!clean.length) return [];
   const [rows] = await db.query(
     `SELECT id FROM users WHERE id IN (${clean.map(() => '?').join(',')})
-       AND role IN ('admin','owner','staff') AND is_approved = 1 AND is_active = 1`, clean);
+       AND role IN ('admin','owner','staff') AND is_approved = TRUE AND is_active = TRUE`, clean);
   return rows.map(r => r.id);
 };
 
@@ -101,7 +101,7 @@ const listReceived = async (req, res) => {
 
 const unreadCount = async (req, res) => {
   try {
-    const [[r]] = await db.query('SELECT COUNT(*) AS c FROM note_shares WHERE user_id = ? AND is_read = 0', [req.user.id]);
+    const [[r]] = await db.query('SELECT COUNT(*) AS c FROM note_shares WHERE user_id = ? AND is_read = FALSE', [req.user.id]);
     res.json({ count: r.c });
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
 };
@@ -110,7 +110,7 @@ const unreadCount = async (req, res) => {
 const getRecipients = async (req, res) => {
   try {
     const [rows] = await db.query(
-      `SELECT id, name FROM users WHERE role IN ('admin','owner','staff') AND is_approved = 1 AND is_active = 1 AND id <> ? ORDER BY name`,
+      `SELECT id, name FROM users WHERE role IN ('admin','owner','staff') AND is_approved = TRUE AND is_active = TRUE AND id <> ? ORDER BY name`,
       [req.user.id]);
     res.json(rows);
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
@@ -133,7 +133,7 @@ const getOne = async (req, res) => {
     } else {
       const [[o]] = await db.query('SELECT name FROM users WHERE id = ?', [a.note.user_id]);
       out.note.owner_name = o ? o.name : '';
-      await db.query('UPDATE note_shares SET is_read = 1 WHERE note_id = ? AND user_id = ?', [a.note.id, req.user.id]);
+      await db.query('UPDATE note_shares SET is_read = TRUE WHERE note_id = ? AND user_id = ?', [a.note.id, req.user.id]);
     }
     res.json(out);
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }

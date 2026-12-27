@@ -55,7 +55,7 @@ async function start() {
       const hashedPassword = await bcrypt.hash(password, 10);
       await db.query(
         `INSERT INTO users (name, email, password_hash, role, is_approved, is_active)
-         VALUES (?, ?, ?, 'owner', 1, 1)
+         VALUES (?, ?, ?, 'owner', TRUE, TRUE)
          ON CONFLICT (email) DO NOTHING`,
         [process.env.ADMIN_NAME || 'Administrator', email, hashedPassword]
       );

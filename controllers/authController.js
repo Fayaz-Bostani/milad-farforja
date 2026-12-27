@@ -11,7 +11,7 @@ const login = async (req, res) => {
       return res.status(400).json({ message: 'ایمیل و رمز عبور الزامی است.' });
 
     const [rows] = await db.query(
-      'SELECT * FROM users WHERE email = ? AND is_active = 1', [email]
+      'SELECT * FROM users WHERE email = ? AND is_active = TRUE', [email]
     );
 
     if (rows.length === 0)
@@ -59,7 +59,7 @@ const register = async (req, res) => {
     const allowedRole = ['staff', 'customer'].includes(role) ? role : 'customer';
 
     await db.query(
-      'INSERT INTO users (name, email, password_hash, role, is_approved) VALUES (?, ?, ?, ?, 0)',
+      'INSERT INTO users (name, email, password_hash, role, is_approved) VALUES (?, ?, ?, ?, FALSE)',
       [name, email, hash, allowedRole]
     );
 
