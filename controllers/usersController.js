@@ -125,6 +125,7 @@ const updateUser = async (req, res) => {
 
 // حذف کاربر
 const deleteUser = async (req, res) => {
+  let conn;
   try {
     const { id } = req.params;
     if (parseInt(id) === req.user.id)
@@ -137,59 +138,114 @@ const deleteUser = async (req, res) => {
     if (!canManage(req.user, target.role))
       return res.status(403).json({ message: 'شما اجازه‌ی حذف این کاربر را ندارید.' });
 
-    // اتصال این حساب به پرونده‌ی مشتری/کارگر قطع می‌شود (خود پرونده‌ها پاک نمی‌شوند)
-    await db.query('UPDATE customers SET user_id = NULL WHERE user_id = ?', [id]);
-    await db.query('UPDATE workers SET user_id = NULL WHERE user_id = ?', [id]);
-    await db.query('DELETE FROM users WHERE id = ?', [id]);
+    conn = await db.getConnection();
+    await conn.beginTransaction();
+
+    // Disconnect linked profiles, then remove the user as one database change.
+    await conn.query('UPDATE customers SET user_id = NULL WHERE user_id = ?', [id]);
+    await conn.query('UPDATE workers SET user_id = NULL WHERE user_id = ?', [id]);
+    await conn.query('DELETE FROM users WHERE id = ?', [id]);
+    await conn.commit();
     res.json({ message: 'کاربر حذف شد.' });
   } catch (err) {
+    if (conn) await conn.rollback();
     console.error(err);
     res.status(500).json({ message: 'خطای سرور.' });
+  } finally {
+    if (conn) conn.release();
   }
 };
 
 // وصل کردن حساب کاربری مشتری به یک پرونده مشتری موجود
 const linkCustomer = async (req, res) => {
+  let conn;
   try {
-    const { id } = req.params;         // شناسه کاربر (users.id)
-    const { customer_id } = req.body;  // شناسه پرونده مشتری (customers.id) — یا null برای قطع اتصال
+    const { id } = req.params;
+    const { customer_id } = req.body;
 
     const [userRows] = await db.query('SELECT role FROM users WHERE id = ?', [id]);
     if (!userRows.length) return res.status(404).json({ message: 'کاربر یافت نشد.' });
     if (userRows[0].role !== 'customer')
       return res.status(400).json({ message: 'فقط حساب‌های مشتری قابل اتصال به پرونده مشتری هستند.' });
 
+    conn = await db.getConnection();
+    await conn.beginTransaction();
     if (customer_id) {
-      await db.query('UPDATE customers SET user_id = ? WHERE id = ?', [id, customer_id]);
+      const [customerRows] = await conn.query(
+        'SELECT user_id FROM customers WHERE id = ? FOR UPDATE',
+        [customer_id]
+      );
+      if (!customerRows.length) {
+        await conn.rollback();
+        return res.status(404).json({ message: 'پرونده مشتری یافت نشد.' });
+      }
+      if (customerRows[0].user_id && String(customerRows[0].user_id) !== String(id)) {
+        await conn.rollback();
+        return res.status(400).json({ message: 'این پرونده قبلاً به حساب دیگری وصل شده است.' });
+      }
+      await conn.query(
+        'UPDATE customers SET user_id = NULL WHERE user_id = ? AND id <> ?',
+        [id, customer_id]
+      );
+      await conn.query('UPDATE customers SET user_id = ? WHERE id = ?', [id, customer_id]);
     } else {
-      await db.query('UPDATE customers SET user_id = NULL WHERE user_id = ?', [id]);
+      await conn.query('UPDATE customers SET user_id = NULL WHERE user_id = ?', [id]);
     }
+    await conn.commit();
     res.json({ message: 'اتصال حساب کاربر بروزرسانی شد.' });
-  } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
+  } catch (err) {
+    if (conn) await conn.rollback();
+    console.error(err);
+    res.status(500).json({ message: 'خطای سرور.' });
+  } finally {
+    if (conn) conn.release();
+  }
 };
 
 // وصل کردن حساب کاربری کارگر به یک پرونده‌ی کارگر موجود
 const linkWorker = async (req, res) => {
+  let conn;
   try {
-    const { id } = req.params;        // users.id
-    const { worker_id } = req.body;   // workers.id — یا null برای قطع اتصال
+    const { id } = req.params;
+    const { worker_id } = req.body;
 
     const [userRows] = await db.query('SELECT role FROM users WHERE id = ?', [id]);
     if (!userRows.length) return res.status(404).json({ message: 'کاربر یافت نشد.' });
     if (userRows[0].role !== 'staff')
       return res.status(400).json({ message: 'فقط حساب‌های کارگر قابل اتصال به پرونده‌ی کارگر هستند.' });
 
-    // هر حساب فقط به یک پرونده وصل باشد
-    await db.query('UPDATE workers SET user_id = NULL WHERE user_id = ?', [id]);
+    conn = await db.getConnection();
+    await conn.beginTransaction();
     if (worker_id) {
-      const [w] = await db.query('SELECT user_id FROM workers WHERE id = ?', [worker_id]);
-      if (!w.length) return res.status(404).json({ message: 'پرونده‌ی کارگر یافت نشد.' });
-      if (w[0].user_id && String(w[0].user_id) !== String(id))
+      const [workerRows] = await conn.query(
+        'SELECT user_id FROM workers WHERE id = ? FOR UPDATE',
+        [worker_id]
+      );
+      if (!workerRows.length) {
+        await conn.rollback();
+        return res.status(404).json({ message: 'پرونده‌ی کارگر یافت نشد.' });
+      }
+      if (workerRows[0].user_id && String(workerRows[0].user_id) !== String(id)) {
+        await conn.rollback();
         return res.status(400).json({ message: 'این پرونده قبلاً به حساب دیگری وصل شده است.' });
-      await db.query('UPDATE workers SET user_id = ? WHERE id = ?', [id, worker_id]);
+      }
+      await conn.query(
+        'UPDATE workers SET user_id = NULL WHERE user_id = ? AND id <> ?',
+        [id, worker_id]
+      );
+      await conn.query('UPDATE workers SET user_id = ? WHERE id = ?', [id, worker_id]);
+    } else {
+      await conn.query('UPDATE workers SET user_id = NULL WHERE user_id = ?', [id]);
     }
+    await conn.commit();
     res.json({ message: 'اتصال حساب کارگر بروزرسانی شد.' });
-  } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
+  } catch (err) {
+    if (conn) await conn.rollback();
+    console.error(err);
+    res.status(500).json({ message: 'خطای سرور.' });
+  } finally {
+    if (conn) conn.release();
+  }
 };
 
 module.exports = { getAllUsers, approveUser, updateUser, deleteUser, linkCustomer, linkWorker };

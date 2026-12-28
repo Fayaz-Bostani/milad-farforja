@@ -92,20 +92,15 @@ function addReturningId(sql) {
 async function execute(client, sql, params = []) {
   const normalizedSql = toPostgres(sql, params);
   const queryText = addReturningId(normalizedSql);
+  const result = await client.query(queryText, params.map(value => value === undefined ? null : value));
 
-  try {
-    const result = await client.query(queryText, params.map(value => value === undefined ? null : value));
-    if (result.command === 'SELECT' || result.command === 'SHOW') return [result.rows];
+  if (result.command === 'SELECT' || result.command === 'SHOW') return [result.rows];
 
-    return [{
-      insertId: result.rows[0]?.id,
-      affectedRows: result.rowCount || 0,
-      rows: result.rows,
-    }];
-  } catch (err) {
-    // Preserve PostgreSQL error codes (for example 23505 for unique conflicts).
-    throw err;
-  }
+  return [{
+    insertId: result.rows[0]?.id,
+    affectedRows: result.rowCount || 0,
+    rows: result.rows,
+  }];
 }
 
 const db = {

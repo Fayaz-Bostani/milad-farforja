@@ -20,18 +20,12 @@ const authenticate = (req, res, next) => {
   }
 };
 
-// بررسی نقش — مالک همیشه رد می‌شود
+// بررسی نقش — مالک همیشه دسترسی دارد
 const authorize = (...roles) => {
   return (req, res, next) => {
     if (req.user.role === 'owner' || roles.includes(req.user.role)) return next();
     return res.status(403).json({ message: 'شما دسترسی به این بخش را ندارید.' });
   };
-};
-
-// فقط مالک
-const ownerOnly = (req, res, next) => {
-  if (req.user.role === 'owner') return next();
-  return res.status(403).json({ message: 'این بخش فقط برای مالک است.' });
 };
 
 // مالک یا ادمین (مدیریت کامل کارخانه)
@@ -52,4 +46,4 @@ const workerOnly = (req, res, next) => {
   return res.status(403).json({ message: 'شما دسترسی به این بخش را ندارید.' });
 };
 
-module.exports = { authenticate, authorize, ownerOnly, adminOnly, workerOrAbove, customerOnly, workerOnly };
+module.exports = { authenticate, authorize, adminOnly, workerOrAbove, customerOnly, workerOnly };

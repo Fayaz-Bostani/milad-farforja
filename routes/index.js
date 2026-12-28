@@ -1,184 +1,167 @@
-const express  = require('express');
-const router   = express.Router();
-const { authenticate, adminOnly, workerOrAbove, ownerOnly, customerOnly, workerOnly } = require('../middleware/auth');
-const myWorkerC = require('../controllers/myWorkerController');
-const ledgerC   = require('../controllers/workerLedgerController');
-const notifC    = require('../controllers/notificationsController');
+const express = require('express');
 
-const authC        = require('../controllers/authController');
-const usersC       = require('../controllers/usersController');
-const workersC     = require('../controllers/workersController');
-const customersC   = require('../controllers/customersController');
-const productsC    = require('../controllers/productsController');
-const ordersC      = require('../controllers/ordersController');
-const invoicesC    = require('../controllers/invoicesController');
-const financeC     = require('../controllers/financeController');
-const inventoryC   = require('../controllers/inventoryController');
-const myAccountC   = require('../controllers/myAccountController');
-const heroC        = require('../controllers/heroController');
-const siteC        = require('../controllers/siteController');
-const notesC       = require('../controllers/notesController');
-const viewC        = require('../controllers/viewController');
+const {
+  authenticate,
+  adminOnly,
+  workerOrAbove,
+  customerOnly,
+  workerOnly,
+} = require('../middleware/auth');
+const auth = require('../controllers/authController');
+const users = require('../controllers/usersController');
+const workers = require('../controllers/workersController');
+const customers = require('../controllers/customersController');
+const products = require('../controllers/productsController');
+const orders = require('../controllers/ordersController');
+const invoices = require('../controllers/invoicesController');
+const finance = require('../controllers/financeController');
+const inventory = require('../controllers/inventoryController');
+const myAccount = require('../controllers/myAccountController');
+const myWorker = require('../controllers/myWorkerController');
+const workerLedger = require('../controllers/workerLedgerController');
+const notifications = require('../controllers/notificationsController');
+const hero = require('../controllers/heroController');
+const site = require('../controllers/siteController');
+const notes = require('../controllers/notesController');
+const view = require('../controllers/viewController');
 
-// ============================================================
-// احراز هویت
-// ============================================================
-router.post('/auth/login',    authC.login);
-router.post('/auth/register', authC.register);
-router.get ('/auth/me',       authenticate, authC.getMe);
+const router = express.Router();
 
-// ============================================================
-// مدیریت کاربران (فقط ادمین)
-// ============================================================
-router.get   ('/users',              authenticate, adminOnly, usersC.getAllUsers);
-router.patch ('/users/:id/approve',  authenticate, adminOnly, usersC.approveUser);
-router.patch ('/users/:id',          authenticate, adminOnly, usersC.updateUser);
-router.delete('/users/:id',          authenticate, adminOnly, usersC.deleteUser);
-router.patch ('/users/:id/link-customer', authenticate, adminOnly, usersC.linkCustomer);
-router.patch ('/users/:id/link-worker',   authenticate, adminOnly, usersC.linkWorker);
-router.get   ('/me/worker',               authenticate, workerOnly, myWorkerC.getMyPanel);
-router.get   ('/me/worker/ledger',        authenticate, workerOnly, ledgerC.getMyLedger);
+// Authentication
+router.post('/auth/login', auth.login);
+router.post('/auth/register', auth.register);
+router.get('/auth/me', authenticate, auth.getMe);
 
-// ============================================================
-// پنل مشتری (حساب من — سفارش از روی کاتالوگ، فاکتورها، حساب و کتاب)
-// ============================================================
-router.get ('/me/account',        authenticate, customerOnly, myAccountC.getMyAccount);
-router.get ('/me/catalog',        authenticate, customerOnly, myAccountC.getCatalogForOrder);
-router.post('/me/orders',         authenticate, customerOnly, myAccountC.createMyOrder);
-router.get ('/me/invoices/:id',   authenticate, customerOnly, myAccountC.getMyInvoice);
-router.get ('/me/stock',          authenticate, customerOnly, myAccountC.getMyStock);
+// User administration
+router.get('/users', authenticate, adminOnly, users.getAllUsers);
+router.patch('/users/:id/approve', authenticate, adminOnly, users.approveUser);
+router.patch('/users/:id/link-customer', authenticate, adminOnly, users.linkCustomer);
+router.patch('/users/:id/link-worker', authenticate, adminOnly, users.linkWorker);
+router.patch('/users/:id', authenticate, adminOnly, users.updateUser);
+router.delete('/users/:id', authenticate, adminOnly, users.deleteUser);
 
-// ============================================================
-// یادداشت‌ها (ادمین، مالک، کارگر) — مسیرهای ثابت باید قبل از /notes/:id بیایند
-// ============================================================
-router.get   ('/notes/recipients',            authenticate, workerOrAbove, notesC.getRecipients);
-router.get   ('/notes/received',              authenticate, workerOrAbove, notesC.listReceived);
-router.delete('/notes/received/:id',          authenticate, workerOrAbove, notesC.leaveReceived);
-router.get   ('/notes/unread-count',          authenticate, workerOrAbove, notesC.unreadCount);
-router.get   ('/notes/files/:fileId/download',authenticate, workerOrAbove, notesC.downloadFile);
-router.patch ('/notes/files/:fileId',         authenticate, workerOrAbove, notesC.renameFile);
-router.delete('/notes/files/:fileId',         authenticate, workerOrAbove, notesC.removeFile);
-router.get   ('/notes',                       authenticate, workerOrAbove, notesC.listMine);
-router.post  ('/notes',                       authenticate, workerOrAbove, notesC.create);
-router.get   ('/notes/:id',                   authenticate, workerOrAbove, notesC.getOne);
-router.put   ('/notes/:id',                   authenticate, workerOrAbove, notesC.update);
-router.delete('/notes/:id',                   authenticate, workerOrAbove, notesC.remove);
-router.post  ('/notes/:id/files',             authenticate, workerOrAbove, notesC.uploadFiles, notesC.addFiles);
+// Customer and worker accounts
+router.get('/me/worker', authenticate, workerOnly, myWorker.getMyPanel);
+router.get('/me/worker/ledger', authenticate, workerOnly, workerLedger.getMyLedger);
+router.get('/me/account', authenticate, customerOnly, myAccount.getMyAccount);
+router.get('/me/catalog', authenticate, customerOnly, myAccount.getCatalogForOrder);
+router.post('/me/orders', authenticate, customerOnly, myAccount.createMyOrder);
+router.get('/me/invoices/:id', authenticate, customerOnly, myAccount.getMyInvoice);
+router.get('/me/stock', authenticate, customerOnly, myAccount.getMyStock);
 
-// فهرست محصولات برای کارگر (فقط دیدن)
-router.get ('/worker/products',   authenticate, workerOrAbove, viewC.getWorkerProducts);
+// Notes
+router.get('/notes/recipients', authenticate, workerOrAbove, notes.getRecipients);
+router.get('/notes/received', authenticate, workerOrAbove, notes.listReceived);
+router.delete('/notes/received/:id', authenticate, workerOrAbove, notes.leaveReceived);
+router.get('/notes/unread-count', authenticate, workerOrAbove, notes.unreadCount);
+router.get('/notes/files/:fileId/download', authenticate, workerOrAbove, notes.downloadFile);
+router.patch('/notes/files/:fileId', authenticate, workerOrAbove, notes.renameFile);
+router.delete('/notes/files/:fileId', authenticate, workerOrAbove, notes.removeFile);
+router.post('/notes/:id/files', authenticate, workerOrAbove, notes.uploadFiles, notes.addFiles);
+router.get('/notes/:id', authenticate, workerOrAbove, notes.getOne);
+router.put('/notes/:id', authenticate, workerOrAbove, notes.update);
+router.delete('/notes/:id', authenticate, workerOrAbove, notes.remove);
+router.get('/notes', authenticate, workerOrAbove, notes.listMine);
+router.post('/notes', authenticate, workerOrAbove, notes.create);
 
-// ============================================================
-// گالری صفحه اصلی (مستقل از محصولات) + تنظیمات عمومی سایت (لوگو)
-// ============================================================
-router.get   ('/hero',        heroC.getAll);
-router.post  ('/hero',        authenticate, adminOnly, heroC.upload.single('image'), heroC.add);
-router.delete('/hero/:id',    authenticate, adminOnly, heroC.remove);
+// Read-only worker product list
+router.get('/worker/products', authenticate, workerOrAbove, view.getWorkerProducts);
 
-router.get ('/site/settings', siteC.getPublicSettings);
-router.post('/site/logo',     authenticate, adminOnly, siteC.upload.single('logo'), siteC.uploadLogo);
+// Public website data and admin uploads
+router.get('/hero', hero.getAll);
+router.post('/hero', authenticate, adminOnly, hero.upload.single('image'), hero.add);
+router.delete('/hero/:id', authenticate, adminOnly, hero.remove);
+router.get('/site/settings', site.getPublicSettings);
+router.post('/site/logo', authenticate, adminOnly, site.upload.single('logo'), site.uploadLogo);
 
-// ============================================================
-// کارگران (ادمین + کارمند)
-// ============================================================
-router.get ('/workers',                    authenticate, adminOnly,    workersC.getAll);
-router.get ('/workers/:id',                authenticate, adminOnly,    workersC.getOne);
-router.post('/workers',                    authenticate, adminOnly,    workersC.create);
-router.put ('/workers/:id',                authenticate, adminOnly,    workersC.update);
-router.post('/workers/day-entry',          authenticate, adminOnly,    ledgerC.saveDay);
-router.get ('/workers/:id/day',            authenticate, adminOnly,    ledgerC.getDay);
-router.delete('/workers/:id/day',          authenticate, adminOnly,    ledgerC.deleteDay);
-router.get ('/workers/:id/ledger',         authenticate, adminOnly,    ledgerC.getLedger);
-router.delete('/workers/:id/payments/:paymentId', authenticate, adminOnly, ledgerC.deletePayment);
-router.post('/workers/attendance',         authenticate, adminOnly,    workersC.logAttendance);
-router.get ('/workers/:id/attendance',     authenticate, adminOnly,    workersC.getAttendance);
-router.post('/workers/advances',           authenticate, adminOnly,    workersC.addAdvance);
-router.post('/workers/payments',           authenticate, adminOnly,    workersC.addPayment);
-router.get   ('/workers/:id/report',       authenticate, adminOnly,    workersC.getReport);
-router.get   ('/workers/:id/usage',        authenticate, adminOnly,    workersC.getUsage);
-router.delete('/workers/:id',              authenticate, adminOnly,    workersC.remove);
+// Workers
+router.get('/workers', authenticate, adminOnly, workers.getAll);
+router.post('/workers', authenticate, adminOnly, workers.create);
+router.post('/workers/day-entry', authenticate, adminOnly, workerLedger.saveDay);
+router.post('/workers/attendance', authenticate, adminOnly, workers.logAttendance);
+router.post('/workers/advances', authenticate, adminOnly, workers.addAdvance);
+router.post('/workers/payments', authenticate, adminOnly, workers.addPayment);
+router.get('/workers/:id/day', authenticate, adminOnly, workerLedger.getDay);
+router.delete('/workers/:id/day', authenticate, adminOnly, workerLedger.deleteDay);
+router.get('/workers/:id/ledger', authenticate, adminOnly, workerLedger.getLedger);
+router.delete('/workers/:id/payments/:paymentId', authenticate, adminOnly, workerLedger.deletePayment);
+router.get('/workers/:id/attendance', authenticate, adminOnly, workers.getAttendance);
+router.get('/workers/:id/report', authenticate, adminOnly, workers.getReport);
+router.get('/workers/:id/usage', authenticate, adminOnly, workers.getUsage);
+router.get('/workers/:id', authenticate, adminOnly, workers.getOne);
+router.put('/workers/:id', authenticate, adminOnly, workers.update);
+router.delete('/workers/:id', authenticate, adminOnly, workers.remove);
 
-// ============================================================
-// مشتریان
-// ============================================================
-router.get ('/customers',              authenticate, adminOnly,    customersC.getAll);
-router.get ('/customers/:id',          authenticate, adminOnly,    customersC.getOne);
-router.post('/customers',              authenticate, adminOnly,    customersC.create);
-router.put ('/customers/:id',          authenticate, adminOnly,    customersC.update);
-router.post  ('/customers/payments',   authenticate, adminOnly,    customersC.addPayment);
-router.get   ('/customers/:id/usage',  authenticate, adminOnly,    customersC.getUsage);
-router.delete('/customers/:id',        authenticate, adminOnly,    customersC.remove);
+// Customers
+router.get('/customers', authenticate, adminOnly, customers.getAll);
+router.post('/customers', authenticate, adminOnly, customers.create);
+router.post('/customers/payments', authenticate, adminOnly, customers.addPayment);
+router.get('/customers/:id/usage', authenticate, adminOnly, customers.getUsage);
+router.get('/customers/:id', authenticate, adminOnly, customers.getOne);
+router.put('/customers/:id', authenticate, adminOnly, customers.update);
+router.delete('/customers/:id', authenticate, adminOnly, customers.remove);
 
-// ============================================================
-// محصولات
-// ============================================================
-// عمومی (برای QR Code - بدون لاگین)
-router.get('/products/public', productsC.getPublic);
-router.get  ('/notifications',           authenticate, adminOnly, notifC.getAll);
-router.patch('/notifications/read-all',  authenticate, adminOnly, notifC.markAllRead);
-router.patch('/notifications/:id/read',  authenticate, adminOnly, notifC.markRead);
-router.get('/products/categories', productsC.getCategories);
-router.get('/products',     authenticate, adminOnly, productsC.getAll);
-router.get('/products/:id', authenticate, adminOnly, productsC.getOne);
-router.post('/products',    authenticate, adminOnly, productsC.upload.single('image'), productsC.create);
-router.put   ('/products/:id',authenticate, adminOnly, productsC.upload.single('image'), productsC.update);
-router.delete('/products/:id',authenticate, adminOnly, productsC.remove);
+// Notifications
+router.get('/notifications', authenticate, adminOnly, notifications.getAll);
+router.patch('/notifications/read-all', authenticate, adminOnly, notifications.markAllRead);
+router.patch('/notifications/:id/read', authenticate, adminOnly, notifications.markRead);
 
-// ============================================================
-// سفارشات
-// ============================================================
-router.get ('/orders/next-number', authenticate, adminOnly, ordersC.getNextNumber);
-router.get ('/orders',          authenticate, adminOnly,    ordersC.getAll);
-router.get ('/orders/:id',      authenticate, adminOnly,    ordersC.getOne);
-router.post('/orders',          authenticate, adminOnly,   
-  ordersC.upload.fields([{ name: 'sample_image', maxCount: 1 }, { name: 'design_file', maxCount: 1 }]),
-  ordersC.create
+// Products
+router.get('/products/public', products.getPublic);
+router.get('/products/categories', products.getCategories);
+router.get('/products', authenticate, adminOnly, products.getAll);
+router.post('/products', authenticate, adminOnly, products.upload.single('image'), products.create);
+router.get('/products/:id', authenticate, adminOnly, products.getOne);
+router.put('/products/:id', authenticate, adminOnly, products.upload.single('image'), products.update);
+router.delete('/products/:id', authenticate, adminOnly, products.remove);
+
+// Orders
+router.get('/orders/next-number', authenticate, adminOnly, orders.getNextNumber);
+router.get('/orders', authenticate, adminOnly, orders.getAll);
+router.post(
+  '/orders',
+  authenticate,
+  adminOnly,
+  orders.upload.fields([
+    { name: 'sample_image', maxCount: 1 },
+    { name: 'design_file', maxCount: 1 },
+  ]),
+  orders.create,
 );
-router.patch('/orders/:id/status', authenticate, adminOnly,    ordersC.updateStatus);
-router.get   ('/orders/:id/usage', authenticate, adminOnly,    ordersC.getUsage);
-router.delete('/orders/:id',       authenticate, adminOnly,    ordersC.remove);
+router.patch('/orders/:id/status', authenticate, adminOnly, orders.updateStatus);
+router.get('/orders/:id/usage', authenticate, adminOnly, orders.getUsage);
+router.get('/orders/:id', authenticate, adminOnly, orders.getOne);
+router.delete('/orders/:id', authenticate, adminOnly, orders.remove);
 
-// ============================================================
-// فاکتور فروش
-// ============================================================
-router.get ('/invoices/next-number', authenticate, adminOnly, invoicesC.getNextNumber);
-router.get ('/invoices',     authenticate, adminOnly,    invoicesC.getAll);
-router.get ('/invoices/:id', authenticate, adminOnly,    invoicesC.getOne);
-router.post  ('/invoices',     authenticate, adminOnly, invoicesC.create);
-router.put   ('/invoices/:id', authenticate, adminOnly, invoicesC.update);
-router.delete('/invoices/:id', authenticate, adminOnly, invoicesC.remove);
+// Invoices
+router.get('/invoices/next-number', authenticate, adminOnly, invoices.getNextNumber);
+router.get('/invoices', authenticate, adminOnly, invoices.getAll);
+router.post('/invoices', authenticate, adminOnly, invoices.create);
+router.get('/invoices/:id', authenticate, adminOnly, invoices.getOne);
+router.put('/invoices/:id', authenticate, adminOnly, invoices.update);
+router.delete('/invoices/:id', authenticate, adminOnly, invoices.remove);
 
-// ============================================================
-// مالی - درآمدها
-// ============================================================
-router.get   ('/finance/income',          authenticate, adminOnly, financeC.getIncomes);
-router.post  ('/finance/income',          authenticate, adminOnly, financeC.addIncome);
-router.delete('/finance/income/:id',      authenticate, adminOnly, financeC.deleteIncome);
+// Finance
+router.get('/finance/income', authenticate, adminOnly, finance.getIncomes);
+router.post('/finance/income', authenticate, adminOnly, finance.addIncome);
+router.delete('/finance/income/:id', authenticate, adminOnly, finance.deleteIncome);
+router.get('/finance/factory-expenses', authenticate, adminOnly, finance.getFactoryExpenses);
+router.post('/finance/factory-expenses', authenticate, adminOnly, finance.addFactoryExpense);
+router.delete('/finance/factory-expenses/:id', authenticate, adminOnly, finance.deleteFactoryExpense);
+router.get('/finance/home-expenses', authenticate, adminOnly, finance.getHomeExpenses);
+router.post('/finance/home-expenses', authenticate, adminOnly, finance.addHomeExpense);
+router.delete('/finance/home-expenses/:id', authenticate, adminOnly, finance.deleteHomeExpense);
+router.get('/finance/dashboard', authenticate, adminOnly, finance.getDashboard);
 
-// مصارف کارخانه
-router.get   ('/finance/factory-expenses',      authenticate, adminOnly, financeC.getFactoryExpenses);
-router.post  ('/finance/factory-expenses',      authenticate, adminOnly, financeC.addFactoryExpense);
-router.delete('/finance/factory-expenses/:id',  authenticate, adminOnly, financeC.deleteFactoryExpense);
-
-// مصارف خانه
-router.get   ('/finance/home-expenses',      authenticate, adminOnly, financeC.getHomeExpenses);
-router.post  ('/finance/home-expenses',      authenticate, adminOnly, financeC.addHomeExpense);
-router.delete('/finance/home-expenses/:id',  authenticate, adminOnly, financeC.deleteHomeExpense);
-
-// داشبورد مالی کلی
-router.get('/finance/dashboard', authenticate, adminOnly, financeC.getDashboard);
-
-// ============================================================
-// انبار
-// ============================================================
-router.get ('/inventory/raw',        authenticate, adminOnly,    inventoryC.getRawMaterials);
-router.post('/inventory/raw',        authenticate, adminOnly,    inventoryC.addRawMaterial);
-router.put ('/inventory/raw/:id',    authenticate, adminOnly,    inventoryC.updateRawMaterial);
-router.post  ('/inventory/raw/log',  authenticate, adminOnly,    inventoryC.logRawMaterial);
-router.get   ('/inventory/raw/:id/usage', authenticate, adminOnly, inventoryC.getUsageRawMaterial);
-router.delete('/inventory/raw/:id',  authenticate, adminOnly,    inventoryC.removeRawMaterial);
-router.get ('/inventory/low-stock',  authenticate, adminOnly,    inventoryC.getLowStock);
-router.get ('/inventory/products',   authenticate, workerOrAbove, inventoryC.getProductInventory);
-router.put ('/inventory/products',   authenticate, adminOnly,    inventoryC.updateProductInventory);
+// Inventory
+router.get('/inventory/raw', authenticate, adminOnly, inventory.getRawMaterials);
+router.post('/inventory/raw', authenticate, adminOnly, inventory.addRawMaterial);
+router.put('/inventory/raw/:id', authenticate, adminOnly, inventory.updateRawMaterial);
+router.post('/inventory/raw/log', authenticate, adminOnly, inventory.logRawMaterial);
+router.get('/inventory/raw/:id/usage', authenticate, adminOnly, inventory.getUsageRawMaterial);
+router.delete('/inventory/raw/:id', authenticate, adminOnly, inventory.removeRawMaterial);
+router.get('/inventory/low-stock', authenticate, adminOnly, inventory.getLowStock);
+router.get('/inventory/products', authenticate, workerOrAbove, inventory.getProductInventory);
+router.put('/inventory/products', authenticate, adminOnly, inventory.updateProductInventory);
 
 module.exports = router;

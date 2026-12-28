@@ -1,5 +1,15 @@
 # Backend - کارخانه میلاد فرفورژه
 
+This repository contains the Express/PostgreSQL backend. A separate Django 5.2 implementation is in [`milad-farforja-django/`](milad-farforja-django/README.md).
+
+## Project layout
+
+- `routes/index.js` groups the HTTP endpoints by API area.
+- `controllers/` contains the request handlers, grouped by domain.
+- `middleware/` contains authentication and role checks.
+- `db.js` adapts the existing query interface to PostgreSQL; `database/` contains the schema and migrations.
+- `milad-farforja-django/` is the standalone Django implementation.
+
 ## نصب و راه‌اندازی
 
 ### ۱. نصب پکیج‌ها
@@ -51,6 +61,6 @@ npm start
 
 ## سطح دسترسی
 
-- **admin** → همه چیز
-- **staff** → کارگران، مشتریان، سفارشات، محصولات، انبار
-- **customer** → فقط محصولات و انبار
+- **owner / admin** → مدیریت کاربران، کارگران، مشتریان، محصولات، سفارش‌ها، فاکتورها، مالی و انبار
+- **staff** → پنل کارگر، یادداشت‌های اشتراکی و دسترسی فقط‌خواندنی به فهرست محصولات و موجودی محصولات آماده
+- **customer** → حساب مشتری خودش، کاتالوگ، سفارش‌های خودش، فاکتورها و موجودی محصولات
