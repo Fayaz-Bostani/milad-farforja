@@ -103,8 +103,9 @@ describe('controllers with Knex query builder', () => {
       await authController.register(req, res);
 
       assert.equal(res.statusCode, 201);
-      assert.equal(queries[1].values[3], 'customer');
-      assert.equal(queries[1].values[4], false);
+      assert.match(queries[1].text, /\("email", "is_approved", "name", "password_hash", "role"\)/);
+      assert.equal(queries[1].values[1], false);
+      assert.equal(queries[1].values[4], 'customer');
     });
   });
 
@@ -175,7 +176,7 @@ describe('controllers with Knex query builder', () => {
       await customersController.remove(createMockReq({ params: { id: '9' } }), failRes);
 
       assert.equal(failRes.statusCode, 500);
-      assert.equal(failQueries[failQueries.length - 1].text, 'ROLLBACK;');
+      assert.equal(failQueries[failQueries.length - 1].text, 'ROLLBACK');
     });
   });
 

@@ -13,7 +13,7 @@ function installQueryMock(responder) {
       queries.push({ text, values });
 
       const respond = () => {
-        if (text === 'BEGIN;' || text === 'COMMIT;' || text === 'ROLLBACK;') {
+        if (/^(BEGIN|COMMIT|ROLLBACK);?$/i.test(text)) {
           return { rows: [], rowCount: 0, command: text.replace(';', '') };
         }
         const out = responder ? responder(text, values, queries.length - 1) : {};
