@@ -7,7 +7,8 @@ This repository contains the Express/PostgreSQL backend. A separate Django 5.2 i
 - `routes/index.js` groups the HTTP endpoints by API area.
 - `controllers/` contains the request handlers, grouped by domain.
 - `middleware/` contains authentication and role checks.
-- `db.js` adapts the existing query interface to PostgreSQL; `database/` contains the schema and migrations.
+- `db.js` configures Knex.js for PostgreSQL; `database/` contains the schema and migrations.
+- `tests/` contains automated unit tests for database configuration, utilities, and controllers (`npm test`).
 - `milad-farforja-django/` is the standalone Django implementation.
 
 ## نصب و راه‌اندازی

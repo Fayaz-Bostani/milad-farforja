@@ -2,7 +2,7 @@ const db = require('../db');
 
 const getAll = async (req, res) => {
   try {
-    const [rows] = await db.query('SELECT * FROM customers ORDER BY name');
+    const rows = await db('customers').orderBy('name');
     res.json(rows);
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
 };
@@ -10,39 +10,37 @@ const getAll = async (req, res) => {
 const getOne = async (req, res) => {
   try {
     const { id } = req.params;
-    const [customer] = await db.query('SELECT * FROM customers WHERE id = ?', [id]);
-    if (!customer.length) return res.status(404).json({ message: 'مشتری یافت نشد.' });
+    const customer = await db('customers').where({ id }).first();
+    if (!customer) return res.status(404).json({ message: 'مشتری یافت نشد.' });
 
-    // سفارشات
-    const [orders] = await db.query(
-      'SELECT id, order_number, bill_number, order_date, delivery_date, status FROM orders WHERE customer_id = ? ORDER BY order_date DESC',
-      [id]
-    );
-    // فاکتورها
-    const [invoices] = await db.query(
-      'SELECT id, bill_number, date, total_amount FROM invoices WHERE customer_id = ? ORDER BY date DESC',
-      [id]
-    );
-    // پرداخت‌ها
-    const [payments] = await db.query(
-      'SELECT * FROM customer_payments WHERE customer_id = ? ORDER BY date DESC',
-      [id]
-    );
-    // مجموع خرید
-    const [totals] = await db.query(
-      'SELECT COALESCE(SUM(total_amount),0) as total_purchases FROM invoices WHERE customer_id = ?',
-      [id]
-    );
-    const [paid] = await db.query(
-      'SELECT COALESCE(SUM(amount),0) as total_paid FROM customer_payments WHERE customer_id = ?',
-      [id]
-    );
+    // سفارشات، فاکتورها، پرداخت‌ها و مجموع خرید
+    const [orders, invoices, payments, totals, paid] = await Promise.all([
+      db('orders')
+        .select('id', 'order_number', 'bill_number', 'order_date', 'delivery_date', 'status')
+        .where({ customer_id: id })
+        .orderBy('order_date', 'desc'),
+      db('invoices')
+        .select('id', 'bill_number', 'date', 'total_amount')
+        .where({ customer_id: id })
+        .orderBy('date', 'desc'),
+      db('customer_payments')
+        .where({ customer_id: id })
+        .orderBy('date', 'desc'),
+      db('invoices')
+        .where({ customer_id: id })
+        .select(db.raw('COALESCE(SUM(total_amount), 0) AS total_purchases'))
+        .first(),
+      db('customer_payments')
+        .where({ customer_id: id })
+        .select(db.raw('COALESCE(SUM(amount), 0) AS total_paid'))
+        .first(),
+    ]);
 
-    const totalPurchases = totals[0].total_purchases;
-    const totalPaid = paid[0].total_paid;
+    const totalPurchases = totals.total_purchases;
+    const totalPaid = paid.total_paid;
 
     res.json({
-      customer: customer[0],
+      customer,
       orders,
       invoices,
       payments,
@@ -58,19 +56,30 @@ const getOne = async (req, res) => {
 const create = async (req, res) => {
   try {
     const { customer_code, name, phone, address, user_id } = req.body;
-    const [result] = await db.query(
-      'INSERT INTO customers (customer_code, name, phone, address, user_id) VALUES (?,?,?,?,?)',
-      [customer_code, name, phone, address, user_id || null]
-    );
-    res.status(201).json({ id: result.insertId, message: 'مشتری اضافه شد.' });
+    const [row] = await db('customers')
+      .insert({
+        customer_code: customer_code ?? null,
+        name: name ?? null,
+        phone: phone ?? null,
+        address: address ?? null,
+        user_id: user_id || null,
+      })
+      .returning('id');
+    res.status(201).json({ id: row.id, message: 'مشتری اضافه شد.' });
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
 };
 
 const update = async (req, res) => {
   try {
     const { customer_code, name, phone, address } = req.body;
-    await db.query('UPDATE customers SET customer_code=?, name=?, phone=?, address=? WHERE id=?',
-      [customer_code, name, phone, address, req.params.id]);
+    await db('customers')
+      .where({ id: req.params.id })
+      .update({
+        customer_code: customer_code ?? null,
+        name: name ?? null,
+        phone: phone ?? null,
+        address: address ?? null,
+      });
     res.json({ message: 'مشتری بروزرسانی شد.' });
   } catch (err) {
     if (err.code === '23505') {
@@ -84,22 +93,26 @@ const update = async (req, res) => {
 const addPayment = async (req, res) => {
   try {
     const { customer_id, invoice_id, amount, date, note } = req.body;
-    await db.query(
-      'INSERT INTO customer_payments (customer_id, invoice_id, amount, date, note) VALUES (?,?,?,?,?)',
-      [customer_id, invoice_id || null, amount, date, note]
-    );
+    await db('customer_payments').insert({
+      customer_id: customer_id ?? null,
+      invoice_id: invoice_id || null,
+      amount: amount ?? null,
+      date: date ?? null,
+      note: note ?? null,
+    });
     res.status(201).json({ message: 'پرداخت ثبت شد.' });
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
 };
 
-// حذف مشتری
 // بررسی سابقه‌ی مشتری (سفارش/فاکتور/پرداخت)
 const getUsage = async (req, res) => {
   try {
     const id = req.params.id;
-    const [[ord]] = await db.query('SELECT COUNT(*) c FROM orders WHERE customer_id=?', [id]);
-    const [[inv]] = await db.query('SELECT COUNT(*) c FROM invoices WHERE customer_id=?', [id]);
-    const [[pay]] = await db.query('SELECT COUNT(*) c FROM customer_payments WHERE customer_id=?', [id]);
+    const [ord, inv, pay] = await Promise.all([
+      db('orders').where({ customer_id: id }).count('* as c').first(),
+      db('invoices').where({ customer_id: id }).count('* as c').first(),
+      db('customer_payments').where({ customer_id: id }).count('* as c').first(),
+    ]);
     const counts = { سفارش: ord.c, فاکتور: inv.c, پرداخت: pay.c };
     res.json({ hasHistory: (ord.c + inv.c + pay.c) > 0, counts });
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
@@ -107,22 +120,20 @@ const getUsage = async (req, res) => {
 
 // حذف مشتری — همراه با سفارش‌ها، فاکتورها و پرداخت‌های مرتبطش (بعد از تأیید کاربر)
 const remove = async (req, res) => {
-  const conn = await db.getConnection();
   try {
     const id = req.params.id;
-    await conn.beginTransaction();
-    await conn.query('DELETE FROM customer_payments WHERE customer_id=?', [id]);
-    await conn.query('DELETE FROM invoices WHERE customer_id=?', [id]);   // invoice_items با CASCADE خودکار پاک می‌شن
-    await conn.query('DELETE FROM orders WHERE customer_id=?', [id]);     // order_items با CASCADE خودکار پاک می‌شن
-    const [result] = await conn.query('DELETE FROM customers WHERE id=?', [id]);
-    await conn.commit();
-    if (!result.affectedRows) return res.status(404).json({ message: 'مشتری یافت نشد.' });
+    const deleted = await db.transaction(async (trx) => {
+      await trx('customer_payments').where({ customer_id: id }).del();
+      await trx('invoices').where({ customer_id: id }).del();   // invoice_items با CASCADE خودکار پاک می‌شن
+      await trx('orders').where({ customer_id: id }).del();     // order_items با CASCADE خودکار پاک می‌شن
+      return trx('customers').where({ id }).del();
+    });
+    if (!deleted) return res.status(404).json({ message: 'مشتری یافت نشد.' });
     res.json({ message: 'مشتری حذف شد.' });
   } catch (err) {
-    await conn.rollback();
     console.error(err);
     res.status(500).json({ message: 'خطای سرور.' });
-  } finally { conn.release(); }
+  }
 };
 
 module.exports = { getAll, getOne, create, update, addPayment, remove, getUsage };

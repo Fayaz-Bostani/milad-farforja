@@ -37,13 +37,13 @@ const STATEMENTS = [
 (async () => {
   try {
     for (const sql of STATEMENTS) {
-      await db.query(sql);
+      await db.raw(sql);
       console.log('✅ Notes tables are ready.');
     }
   } catch (err) {
     console.error('❌ Migration failed:', err.message);
     process.exitCode = 1;
   } finally {
-    await db.end();
+    await db.destroy();
   }
 })();

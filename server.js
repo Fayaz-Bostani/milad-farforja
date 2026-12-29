@@ -41,8 +41,8 @@ const bcrypt = require('bcryptjs');
 
 async function start() {
   try {
-    await db.query('SELECT 1');
-    const [schemaRows] = await db.query(`
+    await db.raw('SELECT 1');
+    const schemaResult = await db.raw(`
       SELECT to_regclass('public.users') AS users_table,
              EXISTS (
                SELECT 1 FROM information_schema.columns
@@ -51,7 +51,8 @@ async function start() {
                  AND column_name = 'customer_name_text'
              ) AS invoice_schema_ready
     `);
-    if (!schemaRows[0]?.users_table || !schemaRows[0]?.invoice_schema_ready) {
+    const schemaRow = schemaResult.rows[0];
+    if (!schemaRow?.users_table || !schemaRow?.invoice_schema_ready) {
       throw new Error('Database schema is incomplete. Run `npm run migrate` first.');
     }
     console.log('✅ Supabase PostgreSQL connected.');
@@ -61,12 +62,17 @@ async function start() {
     const password = process.env.ADMIN_PASSWORD;
     if (email && password) {
       const hashedPassword = await bcrypt.hash(password, 10);
-      await db.query(
-        `INSERT INTO users (name, email, password_hash, role, is_approved, is_active)
-         VALUES (?, ?, ?, 'owner', TRUE, TRUE)
-         ON CONFLICT (email) DO NOTHING`,
-        [process.env.ADMIN_NAME || 'Administrator', email, hashedPassword]
-      );
+      await db('users')
+        .insert({
+          name: process.env.ADMIN_NAME || 'Administrator',
+          email,
+          password_hash: hashedPassword,
+          role: 'owner',
+          is_approved: true,
+          is_active: true,
+        })
+        .onConflict('email')
+        .ignore();
       console.log('✅ Admin initialization checked.');
     }
 
@@ -74,7 +80,7 @@ async function start() {
   } catch (err) {
     console.error('❌ PostgreSQL startup failed:', err.message);
     process.exitCode = 1;
-    await db.end();
+    await db.destroy();
   }
 }
 

@@ -1,41 +1,60 @@
-const db  = require('../db');
+const db = require('../db');
 const QRCode = require('qrcode');
 const { nextNumber } = require('../utils/numbering');
 const toBoolean = require('../utils/boolean');
 
+const buildInvoiceItemRows = (invoiceId, items, requireName = false) => {
+  const rows = [];
+  for (let i = 0; i < 20; i++) {
+    const item = items?.[i];
+    if (!item || (requireName && !item.item_name)) continue;
+    rows.push({
+      invoice_id: invoiceId,
+      row_number: i + 1,
+      item_name: item.item_name || null,
+      specifications: item.specifications || null,
+      weight: item.weight || null,
+      quantity: item.quantity || null,
+      unit_price: item.unit_price || null,
+      total_price: item.total_price || null,
+    });
+  }
+  return rows;
+};
+
 const getAll = async (req, res) => {
   try {
-    const [rows] = await db.query(
-      `SELECT i.*, COALESCE(c.name, i.customer_name_text) as customer_name
-       FROM invoices i LEFT JOIN customers c ON i.customer_id = c.id
-       ORDER BY i.date DESC`
-    );
+    const rows = await db('invoices as i')
+      .leftJoin('customers as c', 'i.customer_id', 'c.id')
+      .select('i.*', db.raw('COALESCE(c.name, i.customer_name_text) as customer_name'))
+      .orderBy('i.date', 'desc');
     res.json(rows);
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
 };
 
 const getOne = async (req, res) => {
   try {
-    const [inv] = await db.query(
-      `SELECT i.*, COALESCE(c.name, i.customer_name_text) as customer_name, c.phone as customer_phone
-       FROM invoices i LEFT JOIN customers c ON i.customer_id = c.id
-       WHERE i.id = ?`, [req.params.id]
-    );
-    if (!inv.length) return res.status(404).json({ message: 'فاکتور یافت نشد.' });
+    const invoice = await db('invoices as i')
+      .leftJoin('customers as c', 'i.customer_id', 'c.id')
+      .select(
+        'i.*',
+        db.raw('COALESCE(c.name, i.customer_name_text) as customer_name'),
+        'c.phone as customer_phone'
+      )
+      .where('i.id', req.params.id)
+      .first();
+    if (!invoice) return res.status(404).json({ message: 'فاکتور یافت نشد.' });
 
-    const [items] = await db.query(
-      'SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY `row_number`', [req.params.id]
-    );
+    const items = await db('invoice_items')
+      .where({ invoice_id: req.params.id })
+      .orderBy('row_number');
 
-    res.json({ invoice: inv[0], items });
+    res.json({ invoice, items });
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
 };
 
 const create = async (req, res) => {
-  const conn = await db.getConnection();
   try {
-    await conn.beginTransaction();
-
     const {
       bill_number: rawBill, customer_id, customer_name_text, order_id, date,
       factory_name, factory_address, factory_phone,
@@ -47,86 +66,81 @@ const create = async (req, res) => {
     // مشتری: یا از لیست (customer_id) یا نام آزاد؛ یکی از این دو حتماً لازم است
     const nameText = (customer_name_text || '').trim();
     if (!customer_id && !nameText) {
-      await conn.rollback();
       return res.status(400).json({ message: 'مشتری را از لیست انتخاب کنید یا نام او را بنویسید.' });
     }
-    // شماره بل: دستی یا خودکار (اگر خالی بود، شمارهٔ بعدی)
-    const bill_number = (rawBill !== undefined && rawBill !== null && String(rawBill).trim() !== '')
-      ? String(rawBill).trim() : await nextNumber('invoices', conn);
 
-    // محاسبه مجموع‌ها
     const validItems = (items || []).filter(i => i.item_name);
     const autoTotalWeight = validItems.reduce((s, i) => s + (parseFloat(i.weight) || 0), 0);
-    const total_amount    = validItems.reduce((s, i) => s + (parseFloat(i.total_price) || 0), 0);
+    const total_amount = validItems.reduce((s, i) => s + (parseFloat(i.total_price) || 0), 0);
 
     const finalTotalQuantity = (total_quantity !== undefined && total_quantity !== null && total_quantity !== '')
       ? String(total_quantity) : null;
     const finalTotalWeight = (total_weight !== undefined && total_weight !== null && total_weight !== '')
       ? total_weight : autoTotalWeight;
 
-    // ساخت QR Code (لینک کاتالوگ) + مقادیر پیش‌فرض کارخانه از جدول settings
-    const [settings] = await conn.query(
-      "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('catalog_url','factory_phone','factory_name','factory_address')"
-    );
-    const settingsMap = Object.fromEntries(settings.map(s => [s.setting_key, s.setting_value]));
+    const { invoiceId, bill_number } = await db.transaction(async (trx) => {
+      // شماره بل: دستی یا خودکار (اگر خالی بود، شمارهٔ بعدی)
+      const resolvedBill = (rawBill !== undefined && rawBill !== null && String(rawBill).trim() !== '')
+        ? String(rawBill).trim() : await nextNumber('invoices', trx);
 
-    // Normalize optional fields before passing them to PostgreSQL.
-    const finalFactoryName    = factory_name    || settingsMap.factory_name    || 'کارخانه میلاد فرفورژه';
-    const finalFactoryAddress = factory_address || settingsMap.factory_address || null;
-    const finalFactoryPhone   = factory_phone   || settingsMap.factory_phone   || null;
+      // ساخت QR Code (لینک کاتالوگ) + مقادیر پیش‌فرض کارخانه از جدول settings
+      const settings = await trx('settings')
+        .select('setting_key', 'setting_value')
+        .whereIn('setting_key', ['catalog_url', 'factory_phone', 'factory_name', 'factory_address']);
+      const settingsMap = Object.fromEntries(settings.map(s => [s.setting_key, s.setting_value]));
 
-    const qrData = JSON.stringify({
-      factory: finalFactoryName,
-      phone:   finalFactoryPhone,
-      catalog: settingsMap.catalog_url || '',
-    });
-    const qrImage = await QRCode.toDataURL(qrData);
+      // Normalize optional fields before passing them to PostgreSQL.
+      const finalFactoryName = factory_name || settingsMap.factory_name || 'کارخانه میلاد فرفورژه';
+      const finalFactoryAddress = factory_address || settingsMap.factory_address || null;
+      const finalFactoryPhone = factory_phone || settingsMap.factory_phone || null;
 
-    const [result] = await conn.query(
-      `INSERT INTO invoices
-       (bill_number, customer_id, customer_name_text, order_id, date, factory_name, factory_address, factory_phone,
-        total_quantity, total_weight, total_amount, notes, qr_data, show_total_weight, show_total_quantity)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [bill_number, customer_id || null, customer_id ? null : nameText, order_id || null, date,
-       finalFactoryName, finalFactoryAddress, finalFactoryPhone,
-       finalTotalQuantity, finalTotalWeight, total_amount, notes || null, qrImage,
-       show_total_weight == null ? true : toBoolean(show_total_weight),
-       show_total_quantity == null ? true : toBoolean(show_total_quantity)]
-    );
+      const qrData = JSON.stringify({
+        factory: finalFactoryName,
+        phone: finalFactoryPhone,
+        catalog: settingsMap.catalog_url || '',
+      });
+      const qrImage = await QRCode.toDataURL(qrData);
 
-    const invoiceId = result.insertId;
+      const [row] = await trx('invoices')
+        .insert({
+          bill_number: resolvedBill,
+          customer_id: customer_id || null,
+          customer_name_text: customer_id ? null : nameText,
+          order_id: order_id || null,
+          date: date ?? null,
+          factory_name: finalFactoryName,
+          factory_address: finalFactoryAddress,
+          factory_phone: finalFactoryPhone,
+          total_quantity: finalTotalQuantity,
+          total_weight: finalTotalWeight,
+          total_amount,
+          notes: notes || null,
+          qr_data: qrImage,
+          show_total_weight: show_total_weight == null ? true : toBoolean(show_total_weight),
+          show_total_quantity: show_total_quantity == null ? true : toBoolean(show_total_quantity),
+        })
+        .returning('id');
 
-    // ثبت 20 سطر (حتی خالی)
-    for (let i = 0; i < 20; i++) {
-      const item = items?.[i];
-      if (item) {
-        await conn.query(
-          'INSERT INTO invoice_items (invoice_id, `row_number`, item_name, specifications, weight, quantity, unit_price, total_price) VALUES (?,?,?,?,?,?,?,?)',
-          [invoiceId, i + 1, item.item_name || null, item.specifications || null,
-           item.weight || null, item.quantity || null, item.unit_price || null, item.total_price || null]
-        );
+      const itemRows = buildInvoiceItemRows(row.id, items, false);
+      if (itemRows.length) {
+        await trx('invoice_items').insert(itemRows);
       }
-    }
 
-    await conn.commit();
+      return { invoiceId: row.id, bill_number: resolvedBill };
+    });
+
     res.status(201).json({ id: invoiceId, bill_number, message: 'فاکتور ثبت شد.' });
   } catch (err) {
-    await conn.rollback();
     console.error(err);
     if (err.code === '23505') return res.status(400).json({ message: 'این شمارهٔ بل قبلاً استفاده شده است.' });
     res.status(500).json({ message: 'خطای سرور.' });
-  } finally {
-    conn.release();
   }
 };
 
 // ویرایش فاکتور — کل اقلام قبلی پاک و دوباره نوشته می‌شن
 const update = async (req, res) => {
-  const conn = await db.getConnection();
   try {
     const invoiceId = req.params.id;
-    await conn.beginTransaction();
-
     const {
       bill_number: rawBill, customer_id, customer_name_text, order_id, date, notes, items,
       total_quantity, total_weight, show_total_weight, show_total_quantity,
@@ -134,58 +148,60 @@ const update = async (req, res) => {
 
     const nameText = (customer_name_text || '').trim();
     if (!customer_id && !nameText) {
-      await conn.rollback();
       return res.status(400).json({ message: 'مشتری را از لیست انتخاب کنید یا نام او را بنویسید.' });
     }
-    const bill_number = (rawBill !== undefined && rawBill !== null && String(rawBill).trim() !== '')
-      ? String(rawBill).trim() : await nextNumber('invoices', conn);
 
     const validItems = (items || []).filter(i => i.item_name);
     const autoTotalWeight = validItems.reduce((s, i) => s + (parseFloat(i.weight) || 0), 0);
-    const total_amount    = validItems.reduce((s, i) => s + (parseFloat(i.total_price) || 0), 0);
+    const total_amount = validItems.reduce((s, i) => s + (parseFloat(i.total_price) || 0), 0);
     const finalTotalQuantity = (total_quantity !== undefined && total_quantity !== null && total_quantity !== '')
       ? String(total_quantity) : null;
     const finalTotalWeight = (total_weight !== undefined && total_weight !== null && total_weight !== '')
       ? total_weight : autoTotalWeight;
 
-    const [result] = await conn.query(
-      `UPDATE invoices SET bill_number=?, customer_id=?, customer_name_text=?, order_id=?, date=?, notes=?,
-        total_quantity=?, total_weight=?, total_amount=?, show_total_weight=?, show_total_quantity=?
-       WHERE id=?`,
-      [bill_number, customer_id || null, customer_id ? null : nameText, order_id || null, date, notes || null,
-       finalTotalQuantity, finalTotalWeight, total_amount,
-       show_total_weight == null ? true : toBoolean(show_total_weight),
-       show_total_quantity == null ? true : toBoolean(show_total_quantity), invoiceId]
-    );
-    if (!result.affectedRows) { await conn.rollback(); return res.status(404).json({ message: 'فاکتور یافت نشد.' }); }
+    const updated = await db.transaction(async (trx) => {
+      const bill_number = (rawBill !== undefined && rawBill !== null && String(rawBill).trim() !== '')
+        ? String(rawBill).trim() : await nextNumber('invoices', trx);
 
-    await conn.query('DELETE FROM invoice_items WHERE invoice_id = ?', [invoiceId]);
-    for (let i = 0; i < 20; i++) {
-      const item = items?.[i];
-      if (item && item.item_name) {
-        await conn.query(
-          'INSERT INTO invoice_items (invoice_id, `row_number`, item_name, specifications, weight, quantity, unit_price, total_price) VALUES (?,?,?,?,?,?,?,?)',
-          [invoiceId, i + 1, item.item_name || null, item.specifications || null,
-           item.weight || null, item.quantity || null, item.unit_price || null, item.total_price || null]
-        );
+      const affectedRows = await trx('invoices')
+        .where({ id: invoiceId })
+        .update({
+          bill_number,
+          customer_id: customer_id || null,
+          customer_name_text: customer_id ? null : nameText,
+          order_id: order_id || null,
+          date: date ?? null,
+          notes: notes || null,
+          total_quantity: finalTotalQuantity,
+          total_weight: finalTotalWeight,
+          total_amount,
+          show_total_weight: show_total_weight == null ? true : toBoolean(show_total_weight),
+          show_total_quantity: show_total_quantity == null ? true : toBoolean(show_total_quantity),
+        });
+      if (!affectedRows) return false;
+
+      await trx('invoice_items').where({ invoice_id: invoiceId }).del();
+      const itemRows = buildInvoiceItemRows(invoiceId, items, true);
+      if (itemRows.length) {
+        await trx('invoice_items').insert(itemRows);
       }
-    }
+      return true;
+    });
 
-    await conn.commit();
+    if (!updated) return res.status(404).json({ message: 'فاکتور یافت نشد.' });
     res.json({ message: 'فاکتور بروزرسانی شد.' });
   } catch (err) {
-    await conn.rollback();
     console.error(err);
     if (err.code === '23505') return res.status(400).json({ message: 'این شمارهٔ بل قبلاً استفاده شده است.' });
     res.status(500).json({ message: 'خطای سرور.' });
-  } finally { conn.release(); }
+  }
 };
 
 // حذف فاکتور
 const remove = async (req, res) => {
   try {
-    const [result] = await db.query('DELETE FROM invoices WHERE id = ?', [req.params.id]);
-    if (!result.affectedRows) return res.status(404).json({ message: 'فاکتور یافت نشد.' });
+    const affectedRows = await db('invoices').where({ id: req.params.id }).del();
+    if (!affectedRows) return res.status(404).json({ message: 'فاکتور یافت نشد.' });
     res.json({ message: 'فاکتور حذف شد.' });
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
 };

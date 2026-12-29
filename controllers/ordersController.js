@@ -12,75 +12,85 @@ const upload = multer({ storage });
 const getAll = async (req, res) => {
   try {
     const { status } = req.query;
-    let query = `SELECT o.*, c.name as customer_name
-                 FROM orders o
-                 LEFT JOIN customers c ON o.customer_id = c.id`;
-    const params = [];
-    if (status) { query += ' WHERE o.status = ?'; params.push(status); }
-    query += ' ORDER BY o.created_at DESC';
-    const [rows] = await db.query(query, params);
+    const rows = await db('orders as o')
+      .leftJoin('customers as c', 'o.customer_id', 'c.id')
+      .select('o.*', 'c.name as customer_name')
+      .modify((qb) => {
+        if (status) qb.where('o.status', status);
+      })
+      .orderBy('o.created_at', 'desc');
     res.json(rows);
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
 };
 
 const getOne = async (req, res) => {
   try {
-    const [order] = await db.query(
-      `SELECT o.*, c.name as customer_name, c.phone as customer_phone
-       FROM orders o LEFT JOIN customers c ON o.customer_id = c.id
-       WHERE o.id = ?`, [req.params.id]
-    );
-    if (!order.length) return res.status(404).json({ message: 'سفارش یافت نشد.' });
+    const order = await db('orders as o')
+      .leftJoin('customers as c', 'o.customer_id', 'c.id')
+      .select('o.*', 'c.name as customer_name', 'c.phone as customer_phone')
+      .where('o.id', req.params.id)
+      .first();
+    if (!order) return res.status(404).json({ message: 'سفارش یافت نشد.' });
 
-    const [items] = await db.query(
-      `SELECT oi.*, p.name as product_name FROM order_items oi
-       LEFT JOIN products p ON oi.product_id = p.id
-       WHERE oi.order_id = ?`, [req.params.id]
-    );
+    const items = await db('order_items as oi')
+      .leftJoin('products as p', 'oi.product_id', 'p.id')
+      .select('oi.*', 'p.name as product_name')
+      .where('oi.order_id', req.params.id);
 
-    res.json({ order: order[0], items });
+    res.json({ order, items });
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
 };
 
 const create = async (req, res) => {
-  const conn = await db.getConnection();
   try {
-    await conn.beginTransaction();
-
     const { order_number: rawOrderNumber, bill_number, customer_id, order_date, delivery_date, note, extra_notes, items } = req.body;
-    // اگر شماره سفارش خالی بود، خودکار شمارهٔ بعدی داده می‌شود؛ اگر دستی نوشته شده بود همان می‌ماند
-    const order_number = (rawOrderNumber !== undefined && rawOrderNumber !== null && String(rawOrderNumber).trim() !== '')
-      ? String(rawOrderNumber).trim() : await nextNumber('orders', conn);
     const sample_image = req.files?.sample_image?.[0]?.filename
       ? `/uploads/orders/${req.files.sample_image[0].filename}` : null;
     const design_file = req.files?.design_file?.[0]?.filename
       ? `/uploads/orders/${req.files.design_file[0].filename}` : null;
 
-    const [result] = await conn.query(
-      'INSERT INTO orders (order_number, bill_number, customer_id, order_date, delivery_date, note, extra_notes, sample_image, design_file) VALUES (?,?,?,?,?,?,?,?,?)',
-      [order_number, bill_number || null, customer_id, order_date, delivery_date || null, note || null, extra_notes || null, sample_image, design_file]
-    );
+    const orderId = await db.transaction(async (trx) => {
+      // اگر شماره سفارش خالی بود، خودکار شمارهٔ بعدی داده می‌شود؛ اگر دستی نوشته شده بود همان می‌ماند
+      const order_number = (rawOrderNumber !== undefined && rawOrderNumber !== null && String(rawOrderNumber).trim() !== '')
+        ? String(rawOrderNumber).trim() : await nextNumber('orders', trx);
 
-    const orderId = result.insertId;
+      const [row] = await trx('orders')
+        .insert({
+          order_number,
+          bill_number: bill_number || null,
+          customer_id: customer_id ?? null,
+          order_date: order_date ?? null,
+          delivery_date: delivery_date || null,
+          note: note || null,
+          extra_notes: extra_notes || null,
+          sample_image,
+          design_file,
+        })
+        .returning('id');
 
-    if (items && items.length) {
-      for (const item of items) {
-        await conn.query(
-          'INSERT INTO order_items (order_id, product_id, description, quantity, weight, unit_price, total_price, note) VALUES (?,?,?,?,?,?,?,?)',
-          [orderId, item.product_id || null, item.description, item.quantity || 1, item.weight || 0, item.unit_price || 0, item.total_price || 0, item.note]
+      if (items && items.length) {
+        await trx('order_items').insert(
+          items.map((item) => ({
+            order_id: row.id,
+            product_id: item.product_id || null,
+            description: item.description ?? null,
+            quantity: item.quantity || 1,
+            weight: item.weight || 0,
+            unit_price: item.unit_price || 0,
+            total_price: item.total_price || 0,
+            note: item.note ?? null,
+          }))
         );
       }
-    }
 
-    await conn.commit();
+      return row.id;
+    });
+
     res.status(201).json({ id: orderId, message: 'سفارش ثبت شد.' });
   } catch (err) {
     console.error(err);
-    await conn.rollback();
     if (err.code === '23505') return res.status(400).json({ message: 'این شمارهٔ سفارش قبلاً استفاده شده است.' });
     res.status(500).json({ message: 'خطای سرور.' });
-  } finally {
-    conn.release();
   }
 };
 
@@ -93,7 +103,7 @@ const getNextNumber = async (req, res) => {
 const updateStatus = async (req, res) => {
   try {
     const { status } = req.body;
-    await db.query('UPDATE orders SET status = ? WHERE id = ?', [status, req.params.id]);
+    await db('orders').where({ id: req.params.id }).update({ status: status ?? null });
     res.json({ message: 'وضعیت سفارش بروزرسانی شد.' });
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
 };
@@ -101,7 +111,7 @@ const updateStatus = async (req, res) => {
 // بررسی سابقه‌ی سفارش (آیا فاکتوری بهش وصله؟)
 const getUsage = async (req, res) => {
   try {
-    const [[inv]] = await db.query('SELECT COUNT(*) c FROM invoices WHERE order_id=?', [req.params.id]);
+    const inv = await db('invoices').where({ order_id: req.params.id }).count('* as c').first();
     res.json({ hasHistory: inv.c > 0, counts: { فاکتور: inv.c } });
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
 };
@@ -109,8 +119,8 @@ const getUsage = async (req, res) => {
 // حذف سفارش — اقلام سفارش خودکار پاک می‌شن (CASCADE)، فاکتورهای مرتبط فقط لینکشون به سفارش قطع می‌شه (خود فاکتور می‌مونه)
 const remove = async (req, res) => {
   try {
-    const [result] = await db.query('DELETE FROM orders WHERE id = ?', [req.params.id]);
-    if (!result.affectedRows) return res.status(404).json({ message: 'سفارش یافت نشد.' });
+    const affectedRows = await db('orders').where({ id: req.params.id }).del();
+    if (!affectedRows) return res.status(404).json({ message: 'سفارش یافت نشد.' });
     res.json({ message: 'سفارش حذف شد.' });
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
 };

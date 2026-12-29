@@ -31,7 +31,7 @@ const FILES = [
         .filter(Boolean);
 
       for (const sql of statements) {
-        await db.query(sql);
+        await db.raw(sql);
         console.log('✅', sql.replace(/\s+/g, ' ').slice(0, 80));
       }
     }
@@ -40,6 +40,6 @@ const FILES = [
     console.error('❌ Migration failed:', err.message);
     process.exitCode = 1;
   } finally {
-    await db.end();
+    await db.destroy();
   }
 })();

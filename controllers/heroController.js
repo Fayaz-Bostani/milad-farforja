@@ -10,7 +10,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 
 // لیست عکس‌های گالری صفحه اصلی (عمومی)
 const getAll = async (req, res) => {
   try {
-    const [rows] = await db.query('SELECT * FROM hero_images ORDER BY sort_order, created_at');
+    const rows = await db('hero_images').orderBy(['sort_order', 'created_at']);
     res.json(rows);
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور.' }); }
 };
@@ -29,20 +29,25 @@ const add = async (req, res) => {
       .toFile(outPath);
 
     const image_path = `/uploads/hero/${filename}`;
-    const [result] = await db.query('INSERT INTO hero_images (image_path) VALUES (?)', [image_path]);
-    res.status(201).json({ id: result.insertId, image_path });
+    const [row] = await db('hero_images')
+      .insert({ image_path })
+      .returning('id');
+    res.status(201).json({ id: row.id, image_path });
   } catch (err) { console.error(err); res.status(500).json({ message: 'خطای سرور در پردازش عکس.' }); }
 };
 
 // حذف عکس
 const remove = async (req, res) => {
   try {
-    const [rows] = await db.query('SELECT image_path FROM hero_images WHERE id = ?', [req.params.id]);
-    if (!rows.length) return res.status(404).json({ message: 'عکس یافت نشد.' });
+    const row = await db('hero_images')
+      .select('image_path')
+      .where({ id: req.params.id })
+      .first();
+    if (!row) return res.status(404).json({ message: 'عکس یافت نشد.' });
 
-    await db.query('DELETE FROM hero_images WHERE id = ?', [req.params.id]);
+    await db('hero_images').where({ id: req.params.id }).del();
 
-    const filePath = path.join(__dirname, '..', rows[0].image_path);
+    const filePath = path.join(__dirname, '..', row.image_path);
     fs.unlink(filePath, () => {}); // اگه فایل نبود مهم نیست، فقط بی‌صدا رد شو
 
     res.json({ message: 'عکس حذف شد.' });

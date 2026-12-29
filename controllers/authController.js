@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
-const jwt    = require('jsonwebtoken');
-const db     = require('../db');
+const jwt = require('jsonwebtoken');
+const db = require('../db');
 
 // ورود
 const login = async (req, res) => {
@@ -10,14 +10,12 @@ const login = async (req, res) => {
     if (!email || !password)
       return res.status(400).json({ message: 'ایمیل و رمز عبور الزامی است.' });
 
-    const [rows] = await db.query(
-      'SELECT * FROM users WHERE email = ? AND is_active = TRUE', [email]
-    );
+    const user = await db('users')
+      .where({ email, is_active: true })
+      .first();
 
-    if (rows.length === 0)
+    if (!user)
       return res.status(401).json({ message: 'ایمیل یا رمز عبور اشتباه است.' });
-
-    const user = rows[0];
 
     if (!user.is_approved)
       return res.status(403).json({ message: 'حساب شما هنوز تأیید نشده. لطفاً منتظر تأیید ادمین باشید.' });
@@ -36,7 +34,6 @@ const login = async (req, res) => {
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role }
     });
-
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'خطای سرور.' });
@@ -51,20 +48,22 @@ const register = async (req, res) => {
     if (!name || !email || !password)
       return res.status(400).json({ message: 'نام، ایمیل و رمز عبور الزامی است.' });
 
-    const [existing] = await db.query('SELECT id FROM users WHERE email = ?', [email]);
-    if (existing.length > 0)
+    const existing = await db('users').select('id').where({ email }).first();
+    if (existing)
       return res.status(409).json({ message: 'این ایمیل قبلاً ثبت شده است.' });
 
     const hash = await bcrypt.hash(password, 10);
     const allowedRole = ['staff', 'customer'].includes(role) ? role : 'customer';
 
-    await db.query(
-      'INSERT INTO users (name, email, password_hash, role, is_approved) VALUES (?, ?, ?, ?, FALSE)',
-      [name, email, hash, allowedRole]
-    );
+    await db('users').insert({
+      name,
+      email,
+      password_hash: hash,
+      role: allowedRole,
+      is_approved: false,
+    });
 
     res.status(201).json({ message: 'ثبت‌نام موفق. منتظر تأیید ادمین باشید.' });
-
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'خطای سرور.' });
@@ -74,14 +73,14 @@ const register = async (req, res) => {
 // گرفتن اطلاعات کاربر فعلی
 const getMe = async (req, res) => {
   try {
-    const [rows] = await db.query(
-      'SELECT id, name, email, role, is_approved, custom_permissions, created_at FROM users WHERE id = ?',
-      [req.user.id]
-    );
-    if (rows.length === 0)
+    const user = await db('users')
+      .select('id', 'name', 'email', 'role', 'is_approved', 'custom_permissions', 'created_at')
+      .where({ id: req.user.id })
+      .first();
+    if (!user)
       return res.status(404).json({ message: 'کاربر یافت نشد.' });
 
-    res.json(rows[0]);
+    res.json(user);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'خطای سرور.' });
